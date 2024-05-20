@@ -38,6 +38,7 @@ from shutil import copyfile
 from fontTools import ttLib
 from PIL import Image, ImageFont, ImageDraw
 import argparse
+import math
 
 VERSION = '2.1'
 
@@ -178,7 +179,7 @@ def main():
                 PILfont = ImageFont.truetype(ttf_absolute_filename, font_height)
 
                 # Open BMH file and start writing
-                outfile = write_bmh_head(h_filename, Font, height)
+                outfile = write_bmh_head(h_filename, Font)
 
                 for char in chars:
                     # Create pixel image with PIL
@@ -202,10 +203,11 @@ def main():
                     write_bmh_char(outfile, char, dot_array, progmem)
                     if(print_ascii):
                         print(char + ":")
-                        print_char(image, height, char_width, x_offset)
+                        #print_char(image, height, char_width, x_offset)
+                        print_char_from_h_file(dot_array, char_width)
 
                 # write tail and close bmh file
-                write_bmh_tail(outfile, width_array, character_line)
+                write_bmh_tail(outfile, width_array, character_line, height)
                 # write Image picture with all characters
                 write_pic_file(character_line, PILfont, width, height, png_filename)
                 if(len(TTF_FILES)<20):
@@ -288,14 +290,24 @@ def write_pic_file(character_line, PILfont, width, height, png_filename):
 
 #---------------------------------------------------------------------------------------
 # Calculate full pixels from image
+def get_y_bytes_and_top_padding(height):
+    bytes_in_height = int(math.ceil(height/8))
+    top_padding = (bytes_in_height * 8) - height
+
+    return (bytes_in_height, top_padding)
+
+#---------------------------------------------------------------------------------------
+# Calculate full pixels from image
 def get_pixel_byte(image, height, char_width, x_offset):
     dot_threshold = 127
     dot_array = []
-    for y_s in range(int(height/8)):
+    (bytes_in_height, top_padding) = get_y_bytes_and_top_padding(height)
+    for y_s in range(bytes_in_height):
+        start_index = top_padding if (y_s == 0) else 0
         for x_s in range(char_width):
             dot_byte = 0
-            for k in range(8):
-                bmf_s = image.getpixel(((x_s + x_offset), (y_s * 8 + k)))
+            for k in range(start_index, 8):
+                bmf_s = image.getpixel(((x_s + x_offset), (y_s * 8 + k - top_padding)))
                 if(bmf_s < dot_threshold):
                     dot_byte = dot_byte + 2**k
             dot_array.append(str(dot_byte))
@@ -358,16 +370,16 @@ def search_ttf_folder(ttf_searchfolder):
     return TTF_FILES
 
 #---------------------------------------------------------------------------------------
-def write_bmh_head(h_filename, Font, height):
+def write_bmh_head(h_filename, Font):
 # Process BMF array and create header file to be used with any C compiler
     outfile = open(h_filename,"w+")
 
-    outfile.write("// Header File for SSD1306 characters\n")
+    outfile.write("#pragma once\n\n")
+
+    outfile.write("// Header File for characters\n")
     outfile.write("// Generated with TTF2BMH\n")
     outfile.write("// Font " +  Font + "\n")
 
-    #print('Font: ' + Font + ', Size:' + str(height))
-    outfile.write("// Font Size: " + str(height) + "\n")
     return outfile
 
 #---------------------------------------------------------------------------------------
@@ -381,15 +393,16 @@ def write_bmh_char(outfile, char, dot_array, progmem):
     else:
         C_declaration_1 = '[] = {'
 
-    C_mem_array = (','.join(dot_array))
-    C_printline = C_declaration_0 + str(ord(char)) + C_declaration_1 + C_mem_array +'};\n'
+    dot_array_hex_string = [bin(int(value)) for value in dot_array]
+    C_mem_array = (','.join(dot_array_hex_string))
+    C_printline = C_declaration_0 + str(ord(char)) + C_declaration_1 + C_mem_array +'}; // \'' + char + '\'\n'
 
     #print(C_printline)
     outfile.write(C_printline)
 
 #---------------------------------------------------------------------------------------
 # Write BMH Tail and close file
-def write_bmh_tail(outfile, width_array, character_line):
+def write_bmh_tail(outfile, width_array, character_line, height):
     C_addr_array = []
     C_char_width_0 = 'const char char_width[] = {'
     C_char_width_1 = (','.join(width_array))
@@ -405,6 +418,10 @@ def write_bmh_tail(outfile, width_array, character_line):
     C_address_declaration_2 = "};\n"
 
     outfile.write(C_address_declaration_1 + C_addr + C_address_declaration_2)
+    
+    outfile.write("const char font_size = " + str(height) + ";\n")
+    (bytes_in_height, top_padding) = get_y_bytes_and_top_padding(height)
+    outfile.write("const char top_padding = " + str(top_padding) + ";\n")
 
     outfile.close()
 
@@ -432,6 +449,7 @@ def logfile_close(log_file):
 #---------------------------------------------------------------------------------------
 # print pixel array as ASCII Art
 def print_char(image, height, char_width, x_offset):
+    print("As saved in the image:")
     dot_threshold = 128
     for y_s in range(height):
         ascii_bmp = ''
@@ -442,6 +460,24 @@ def print_char(image, height, char_width, x_offset):
             else:
                 ascii_bmp = ascii_bmp + '.'
         print(ascii_bmp)
+    print(' ')
+    return 0
+
+#---------------------------------------------------------------------------------------
+# print pixel array as ASCII Art
+def print_char_from_h_file(dot_array, char_width):
+    print("As saved in the header file:")
+    height_bytes = int(len(dot_array)/char_width)
+    for y_s in range(height_bytes):
+        for k in range(8):
+            ascii_bmp = ''
+            for x_s in range(char_width):
+                bmf_s = int(dot_array[y_s * char_width + x_s]) & 2**(k)
+                if (bmf_s):
+                    ascii_bmp = ascii_bmp + '#'
+                else:
+                    ascii_bmp = ascii_bmp + '.'
+            print(ascii_bmp)
     print(' ')
     return 0
 #---------------------------------------------------------------------------------------

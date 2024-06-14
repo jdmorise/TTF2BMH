@@ -36,13 +36,14 @@ The script offers a command line interface with somehow self-describing argument
       --ascii               Convert for all ascii characters (overrides -c and -C)
       --font FONT           Define Font Name to be processed. Name should include modifier like Bold or Italic. If none
                             is given, all fonts in folder will be processed.
-      -s {8,24,32,40,48,56,64,all}, --fontsize {8,24,32,40,48,56,64,all}
+      -s {8,12,16,24,32,40,48,56,64,all}, --fontsize {8,12,16,24,32,40,48,56,64,all}
                             Fontsize (Fontheight) in pixels. Default: 32
       --variable_width      Variable width of characters.
       --progmem             C Variable declaration adds PROGMEM to character arrays. Useful to store the characters in
                             porgram memory for AVR Microcontrollers with limited Flash or EEprom
       -p, --print_ascii     Print each character as ASCII Art on commandline, for debugging
       --square              Make the font square instead of height by (height * 0.75)
+      --struct              Wrap de generated fonts data in a struct
 
 The program can also be run directly on Linux systems by doing `./ttf2bmh.py`
 
